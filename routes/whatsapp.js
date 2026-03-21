@@ -294,4 +294,37 @@ router.get('/:clinicId/templates', authenticateToken, requireClinicAccess, async
   }
 });
 
+// ── WhatsApp Bot Webhook (public — no JWT, used by Twilio/WATI callbacks) ──
+router.post('/:clinicId/webhook', async (req, res) => {
+  try {
+    const { clinicId } = req.params;
+    const { From, Body, from, body: msgBody } = req.body;
+
+    // Normalize (Twilio sends From/Body, WATI may differ)
+    const senderPhone = From || from || req.body.waId;
+    const messageText = Body || msgBody || req.body.text;
+
+    if (!senderPhone || !messageText) {
+      return res.status(400).json({ success: false, error: 'Missing sender or message' });
+    }
+
+    const whatsappBotService = require('../services/whatsappBotService');
+    const result = await whatsappBotService.processIncomingMessage({
+      clinicId,
+      from: senderPhone.replace('whatsapp:', ''),
+      body: messageText,
+    });
+
+    res.json({
+      success: true,
+      reply: result.reply,
+      intent: result.intent,
+      appointmentId: result.appointmentId || null,
+    });
+  } catch (error) {
+    console.error('WhatsApp webhook error:', error);
+    res.status(500).json({ success: false, error: 'Webhook processing failed' });
+  }
+});
+
 module.exports = router;

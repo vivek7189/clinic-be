@@ -87,7 +87,14 @@ const collections = {
   doctorAvailability: 'doctorAvailability',
   doctorAbsences: 'doctorAbsences',
   // OTP verification
-  otpVerifications: 'otpVerifications'
+  otpVerifications: 'otpVerifications',
+  // Consultation sessions
+  consultationSessions: 'consultationSessions',
+  // Dental records (charts, periodontal, ortho, implant)
+  dentalRecords: 'dentalRecords',
+  recallQueue: 'recallQueue',
+  patientFiles: 'patientFiles',
+  auditLogs: 'auditLogs',
 };
 
 function getDb() {

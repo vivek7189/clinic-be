@@ -5,6 +5,7 @@ const { getDb, collections } = require('../firebase');
 const { FieldValue } = require('firebase-admin/firestore');
 const { authenticateToken, requireClinicAccess } = require('../middleware/auth');
 const { notifyPaymentReceived } = require('../services/pusherService');
+const { auditLog } = require('../middleware/auditLog');
 
 // Get invoices for a clinic
 router.get('/:clinicId/invoices', authenticateToken, requireClinicAccess, async (req, res) => {
@@ -100,7 +101,7 @@ router.get('/:clinicId/invoices/:invoiceId', authenticateToken, requireClinicAcc
 });
 
 // Create invoice
-router.post('/:clinicId/invoices', authenticateToken, requireClinicAccess, async (req, res) => {
+router.post('/:clinicId/invoices', authenticateToken, requireClinicAccess, auditLog('invoice_create'), async (req, res) => {
   try {
     const { clinicId } = req.params;
     const {
@@ -190,7 +191,7 @@ router.post('/:clinicId/invoices', authenticateToken, requireClinicAccess, async
 });
 
 // Record payment for invoice
-router.post('/:clinicId/invoices/:invoiceId/payment', authenticateToken, requireClinicAccess, async (req, res) => {
+router.post('/:clinicId/invoices/:invoiceId/payment', authenticateToken, requireClinicAccess, auditLog('payment_record'), async (req, res) => {
   try {
     const { clinicId, invoiceId } = req.params;
     const { amount, method, reference, notes } = req.body;

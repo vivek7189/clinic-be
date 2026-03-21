@@ -4,6 +4,8 @@ const { v4: uuidv4 } = require('uuid');
 const { getDb, collections } = require('../firebase');
 const { FieldValue } = require('firebase-admin/firestore');
 const { authenticateToken, requireClinicAccess } = require('../middleware/auth');
+const { searchMedicines, checkInteractions, MEDICINE_CATEGORIES } = require('../data/medicines');
+const { auditLog } = require('../middleware/auditLog');
 
 // Get prescriptions for a clinic
 router.get('/:clinicId', authenticateToken, requireClinicAccess, async (req, res) => {
@@ -79,7 +81,7 @@ router.get('/:clinicId/:prescriptionId', authenticateToken, requireClinicAccess,
 });
 
 // Create prescription
-router.post('/:clinicId', authenticateToken, requireClinicAccess, async (req, res) => {
+router.post('/:clinicId', authenticateToken, requireClinicAccess, auditLog('prescription_create'), async (req, res) => {
   try {
     const { clinicId } = req.params;
     const {
@@ -344,47 +346,39 @@ router.post('/:clinicId/templates', authenticateToken, requireClinicAccess, asyn
   }
 });
 
-// Medicine database search
+// Medicine database search (368+ medicines)
 router.get('/:clinicId/medicines/search', authenticateToken, requireClinicAccess, async (req, res) => {
   try {
-    const { query } = req.query;
-
-    // Common medicines database (simplified)
-    const commonMedicines = [
-      { name: 'Paracetamol 500mg', category: 'Analgesic', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'Paracetamol 650mg', category: 'Analgesic', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'Ibuprofen 400mg', category: 'NSAID', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'Amoxicillin 500mg', category: 'Antibiotic', defaultDosage: '1 capsule', defaultFrequency: 'Thrice daily' },
-      { name: 'Azithromycin 500mg', category: 'Antibiotic', defaultDosage: '1 tablet', defaultFrequency: 'Once daily' },
-      { name: 'Metronidazole 400mg', category: 'Antibiotic', defaultDosage: '1 tablet', defaultFrequency: 'Thrice daily' },
-      { name: 'Omeprazole 20mg', category: 'Antacid', defaultDosage: '1 capsule', defaultFrequency: 'Once daily' },
-      { name: 'Pantoprazole 40mg', category: 'Antacid', defaultDosage: '1 tablet', defaultFrequency: 'Once daily' },
-      { name: 'Cetrizine 10mg', category: 'Antihistamine', defaultDosage: '1 tablet', defaultFrequency: 'Once daily' },
-      { name: 'Chlorhexidine Mouthwash', category: 'Antiseptic', defaultDosage: '10ml', defaultFrequency: 'Twice daily' },
-      { name: 'Diclofenac 50mg', category: 'NSAID', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'Aceclofenac 100mg', category: 'NSAID', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'Serratiopeptidase 10mg', category: 'Enzyme', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'B Complex', category: 'Vitamin', defaultDosage: '1 tablet', defaultFrequency: 'Once daily' },
-      { name: 'Calcium + Vitamin D3', category: 'Supplement', defaultDosage: '1 tablet', defaultFrequency: 'Once daily' },
-      { name: 'Clindamycin 300mg', category: 'Antibiotic', defaultDosage: '1 capsule', defaultFrequency: 'Thrice daily' },
-      { name: 'Ketorolac 10mg', category: 'NSAID', defaultDosage: '1 tablet', defaultFrequency: 'Twice daily' },
-      { name: 'Fluconazole 150mg', category: 'Antifungal', defaultDosage: '1 capsule', defaultFrequency: 'Once weekly' }
-    ];
-
-    const results = query
-      ? commonMedicines.filter(m =>
-          m.name.toLowerCase().includes(query.toLowerCase()) ||
-          m.category.toLowerCase().includes(query.toLowerCase())
-        )
-      : commonMedicines;
+    const { query, category } = req.query;
+    const results = searchMedicines(query, category);
 
     res.json({
       success: true,
-      medicines: results.slice(0, 20)
+      medicines: results
     });
   } catch (error) {
     console.error('Search medicines error:', error);
     res.status(500).json({ success: false, error: 'Search failed' });
+  }
+});
+
+// Medicine categories
+router.get('/:clinicId/medicines/categories', authenticateToken, requireClinicAccess, async (req, res) => {
+  res.json({ success: true, categories: MEDICINE_CATEGORIES });
+});
+
+// Drug interaction check
+router.post('/:clinicId/medicines/interactions', authenticateToken, requireClinicAccess, async (req, res) => {
+  try {
+    const { medicines } = req.body;
+    if (!Array.isArray(medicines) || medicines.length < 2) {
+      return res.json({ success: true, interactions: [] });
+    }
+    const interactions = checkInteractions(medicines);
+    res.json({ success: true, interactions });
+  } catch (error) {
+    console.error('Check interactions error:', error);
+    res.status(500).json({ success: false, error: 'Interaction check failed' });
   }
 });
 

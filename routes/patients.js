@@ -5,6 +5,7 @@ const { getDb, collections } = require('../firebase');
 const { FieldValue } = require('firebase-admin/firestore');
 const { authenticateToken, requireClinicAccess } = require('../middleware/auth');
 const { notifyNewPatient } = require('../services/pusherService');
+const { auditLog } = require('../middleware/auditLog');
 
 // Get all patients for a clinic
 router.get('/:clinicId', authenticateToken, requireClinicAccess, async (req, res) => {
@@ -123,7 +124,7 @@ router.get('/:clinicId/:patientId', authenticateToken, requireClinicAccess, asyn
 });
 
 // Create patient
-router.post('/:clinicId', authenticateToken, requireClinicAccess, async (req, res) => {
+router.post('/:clinicId', authenticateToken, requireClinicAccess, auditLog('patient_create'), async (req, res) => {
   try {
     const { clinicId } = req.params;
     const {
@@ -202,7 +203,7 @@ router.post('/:clinicId', authenticateToken, requireClinicAccess, async (req, re
 });
 
 // Update patient
-router.patch('/:clinicId/:patientId', authenticateToken, requireClinicAccess, async (req, res) => {
+router.patch('/:clinicId/:patientId', authenticateToken, requireClinicAccess, auditLog('patient_update'), async (req, res) => {
   try {
     const { clinicId, patientId } = req.params;
     const updates = req.body;
@@ -409,6 +410,42 @@ router.post('/:clinicId/bulk-import', authenticateToken, requireClinicAccess, as
   } catch (error) {
     console.error('Bulk import error:', error);
     res.status(500).json({ success: false, error: 'Bulk import failed' });
+  }
+});
+
+// Export patients as CSV
+router.get('/:clinicId/export', authenticateToken, requireClinicAccess, async (req, res) => {
+  try {
+    const { clinicId } = req.params;
+    const db = getDb();
+
+    const snapshot = await db.collection(collections.patients)
+      .where('clinicId', '==', clinicId)
+      .orderBy('name')
+      .get();
+
+    const rows = [['Name', 'Phone', 'Email', 'Gender', 'DOB', 'Blood Group', 'Last Visit', 'Total Revenue']];
+    snapshot.forEach(doc => {
+      const p = doc.data();
+      rows.push([
+        `"${(p.name || '').replace(/"/g, '""')}"`,
+        p.phone || '',
+        p.email || '',
+        p.gender || '',
+        p.dob || '',
+        p.bloodGroup || '',
+        p.lastVisit || '',
+        p.totalRevenue || 0,
+      ]);
+    });
+
+    const csv = rows.map(r => r.join(',')).join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="patients-${new Date().toISOString().split('T')[0]}.csv"`);
+    res.send(csv);
+  } catch (error) {
+    console.error('Export patients error:', error);
+    res.status(500).json({ success: false, error: 'Failed to export patients' });
   }
 });
 

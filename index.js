@@ -48,6 +48,12 @@ const clinicsRoutes = require('./routes/clinics');
 const publicRoutes = require('./routes/public');
 const shiftsRoutes = require('./routes/shifts');
 const doctorsRoutes = require('./routes/doctors');
+const consultationRoutes = require('./routes/consultation');
+const pdfRoutes = require('./routes/pdf');
+const dentalRoutes = require('./routes/dental');
+const uploadsRoutes = require('./routes/uploads');
+const portalRoutes = require('./routes/portal');
+const consentsRoutes = require('./routes/consents');
 
 // Public routes (rate limited)
 app.use('/api/public', (req, res, next) => securityMiddleware.publicAPI(req, res, next), publicRoutes);
@@ -75,6 +81,28 @@ app.use('/api/doctors', (req, res, next) => securityMiddleware.authenticatedAPI(
 // AI routes (special rate limiting)
 app.use('/api/clinicai', (req, res, next) => securityMiddleware.clinicaiAPI(req, res, next), clinicaiRoutes);
 
+// Consultation routes
+app.use('/api/consultation', (req, res, next) => securityMiddleware.authenticatedAPI(req, res, next), consultationRoutes);
+
+// PDF generation routes
+app.use('/api/pdf', (req, res, next) => securityMiddleware.authenticatedAPI(req, res, next), pdfRoutes);
+
+// Dental routes
+app.use('/api/dental', (req, res, next) => securityMiddleware.authenticatedAPI(req, res, next), dentalRoutes);
+
+// File upload routes
+app.use('/api/uploads', (req, res, next) => securityMiddleware.authenticatedAPI(req, res, next), uploadsRoutes);
+
+// Patient portal routes (public auth + protected endpoints)
+app.use('/api/portal', (req, res, next) => securityMiddleware.publicAPI(req, res, next), portalRoutes);
+
+// Consent form routes
+app.use('/api/consents', (req, res, next) => securityMiddleware.authenticatedAPI(req, res, next), consentsRoutes);
+
+// WhatsApp webhook (public — callback from Twilio/WATI, no JWT needed)
+const whatsappBotWebhook = require('./routes/whatsapp');
+app.use('/api/whatsapp-webhook', (req, res, next) => securityMiddleware.publicAPI(req, res, next), whatsappBotWebhook);
+
 // Error handling
 app.use((err, req, res, next) => {
   console.error('Server error:', err);
@@ -96,6 +124,14 @@ app.use((req, res) => {
 app.listen(PORT, () => {
   console.log(`ClinicOS API running on port ${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+
+  // Start scheduled jobs (recall, appointment reminders)
+  try {
+    const schedulerService = require('./services/schedulerService');
+    schedulerService.startSchedulers();
+  } catch (err) {
+    console.error('Failed to start schedulers:', err.message);
+  }
 });
 
 module.exports = app;

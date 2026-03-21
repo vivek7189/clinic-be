@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const { getDb, collections } = require('../firebase');
 const { FieldValue } = require('firebase-admin/firestore');
 const { authenticateToken, requireClinicAccess, requireRole } = require('../middleware/auth');
+const { auditLog } = require('../middleware/auditLog');
 
 // Define role permissions
 const rolePermissions = {
@@ -108,7 +109,7 @@ router.get('/:clinicId/:staffId', authenticateToken, requireClinicAccess, async 
 });
 
 // Create staff member
-router.post('/:clinicId', authenticateToken, requireClinicAccess, requireRole('owner', 'admin'), async (req, res) => {
+router.post('/:clinicId', authenticateToken, requireClinicAccess, requireRole('owner', 'admin'), auditLog('staff_create'), async (req, res) => {
   try {
     const { clinicId } = req.params;
     const { name, email, phone, role, loginId, password } = req.body;
@@ -203,7 +204,7 @@ router.post('/:clinicId', authenticateToken, requireClinicAccess, requireRole('o
 });
 
 // Update staff member
-router.patch('/:clinicId/:staffId', authenticateToken, requireClinicAccess, requireRole('owner', 'admin'), async (req, res) => {
+router.patch('/:clinicId/:staffId', authenticateToken, requireClinicAccess, requireRole('owner', 'admin'), auditLog('staff_update'), async (req, res) => {
   try {
     const { clinicId, staffId } = req.params;
     const updates = req.body;
@@ -249,7 +250,7 @@ router.patch('/:clinicId/:staffId', authenticateToken, requireClinicAccess, requ
 });
 
 // Deactivate staff member
-router.post('/:clinicId/:staffId/deactivate', authenticateToken, requireClinicAccess, requireRole('owner', 'admin'), async (req, res) => {
+router.post('/:clinicId/:staffId/deactivate', authenticateToken, requireClinicAccess, requireRole('owner', 'admin'), auditLog('staff_deactivate'), async (req, res) => {
   try {
     const { clinicId, staffId } = req.params;
     const db = getDb();
