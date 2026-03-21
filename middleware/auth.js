@@ -55,14 +55,40 @@ const requireClinicAccess = (req, res, next) => {
     });
   }
 
+  // Owner with clinic in their clinics array
   if (req.user.role === 'owner' && req.user.clinics?.includes(clinicId)) {
     req.clinicId = clinicId;
     return next();
   }
 
+  // Direct clinicId match (staff or single-clinic users)
   if (req.user.clinicId === clinicId) {
     req.clinicId = clinicId;
     return next();
+  }
+
+  // Fallback: verify clinic access from Firestore for owners
+  // This handles cases where JWT clinics array is stale or missing
+  if (req.user.role === 'owner') {
+    const { getDb, collections } = require('../firebase');
+    const db = getDb();
+    return db.collection(collections.clinics).doc(clinicId).get()
+      .then(clinicDoc => {
+        if (clinicDoc.exists && clinicDoc.data().ownerId === req.user.uid) {
+          req.clinicId = clinicId;
+          return next();
+        }
+        return res.status(403).json({
+          success: false,
+          error: 'Access denied to this clinic'
+        });
+      })
+      .catch(() => {
+        return res.status(403).json({
+          success: false,
+          error: 'Access denied to this clinic'
+        });
+      });
   }
 
   return res.status(403).json({
